@@ -1,12 +1,10 @@
 #!/usr/bin/env python
-# -*- coding: utf-8 -*-
 
 import argparse
 import io
 import json
 import pprint
 import time
-from urllib import request
 from urllib.parse import unquote
 
 import mwclient
@@ -111,11 +109,7 @@ def checkWikiDataJSON(item, type="iw", lang="ca"):
         if type != "iw":
             print(url)
 
-        req = request.Request(url)
-
-        # parsing response
-        r = request.urlopen(req).read()
-        cont = json.loads(r.decode("utf-8"))
+        cont = requests.get(url, headers=headers, timeout=60).json()
 
         # parsing json
         entitycont = cont["entities"][item]
@@ -137,18 +131,14 @@ def insertInDB(new_stored, lang, conn):
 
     for index, row in new_stored.iterrows():
         # Handling Timezone
-        row["cdate"] = row["cdate"].replace("T", " ")
-        row["cdate"] = row["cdate"].replace("Z", "")
+        # Local copies: assigning into the iterrows() row is a no-op/NaN under pandas 3
+        cdate = row["cdate"].replace("T", " ").replace("Z", "")
+        cuser = row["cuser"]
 
         # Check problem user
-        if (
-            row["cuser"] == ""
-            or row["cuser"] == "nan"
-            or not row["cuser"]
-            or isinstance(row["cuser"], float)
-        ):
+        if cuser == "" or cuser == "nan" or not cuser or isinstance(cuser, float):
             print("NO USER AT: " + row["article"])
-            row["cuser"] = None
+            cuser = None
 
         c.execute(
             "SELECT * from bios where BINARY article = %s and lang = %s",
@@ -158,13 +148,13 @@ def insertInDB(new_stored, lang, conn):
             print("UPDATE " + row["article"])
             c.execute(
                 "UPDATE `bios` SET `cdate` = %s, `cuser` = %s where BINARY article = %s and lang = %s",
-                [row["cdate"], row["cuser"], row["article"], lang],
+                [cdate, cuser, row["article"], lang],
             )
         else:
             print("INSERT " + row["article"])
             c.execute(
                 "INSERT INTO `bios` (`article`, `lang`, `cdate`, `cuser`) VALUES (%s, %s, %s, %s)",
-                [row["article"], lang, row["cdate"], row["cuser"]],
+                [row["article"], lang, cdate, cuser],
             )
 
     conn.commit()
@@ -214,12 +204,12 @@ def printToWiki(toprint, mwclient, targetpage, milestonepage):
     text = text + "|}"
 
     page = site.pages[targetpage]
-    page.save(text, summary="Bios", minor=False, bot=True)
+    page.edit(text, summary="Bios", minor=False, bot=True)
 
     if milestonepage:
         sittext = str(count) + "\n<noinclude>[[Categoria:Plantilles]]</noinclude>"
         page = site.pages[milestonepage]
-        page.save(sittext, summary="Bios", minor=False, bot=True)
+        page.edit(sittext, summary="Bios", minor=False, bot=True)
 
     return True
 
@@ -248,12 +238,11 @@ def saveToDb(toprint, conn):
     c.execute("INSERT INTO `run` (`name`) VALUES (%s)", ["bios"])
 
     for index, row in toprint.iterrows():
-        if row["genere"] == "nan":
-            row["genere"] = None
+        genere = None if row["genere"] == "nan" else row["genere"]
 
         c.execute(
             "INSERT INTO `gender` (`id`, `gender`) VALUES (%s, %s)",
-            [row["item"], row["genere"]],
+            [row["item"], genere],
         )
 
     conn.commit()
@@ -349,7 +338,7 @@ def printCheckWiki(
     text = text + "|}"
 
     page = site.pages[checkpage]
-    page.save(text, summary="Bios", minor=False, bot=True)
+    page.edit(text, summary="Bios", minor=False, bot=True)
 
     return True
 
@@ -378,7 +367,7 @@ def printCountGenere(toprint, mwclient, checkpage, bios_count, wikilang="ca"):
 
         list_generes.append(genere)
         perc = (row["count"] / bios_count) * 100
-        percstr = "%2.3f" % perc
+        percstr = f"{perc:2.3f}"
         text = (
             text
             + "|-\n| [["
@@ -434,7 +423,7 @@ def printCountGenere(toprint, mwclient, checkpage, bios_count, wikilang="ca"):
     )
 
     page = site.pages[checkpage]
-    page.save(text, summary="Recompte gènere", minor=False, bot=True)
+    page.edit(text, summary="Recompte gènere", minor=False, bot=True)
 
     return True
 
@@ -447,21 +436,21 @@ cur.execute("CREATE INDEX IF NOT EXISTS `idx_lang` ON bios (`lang`);")
 cur.execute("CREATE INDEX IF NOT EXISTS `idx_cdate` ON bios (`cdate`);")
 cur.execute("CREATE INDEX IF NOT EXISTS `idx_cuser` ON bios (`cuser`);")
 
-query = """
+query = f"""
 SELECT ?item ?genere ?article WHERE {{
     ?item wdt:P31 wd:Q5 .
     ?article schema:about ?item .
     ?article schema:isPartOf <https://{host}/> .
-    #SERVICE wikibase:label {{ bd:serviceParam wikibase:language "[AUTO_LANGUAGE],{lang}" }} .
+    #SERVICE wikibase:label {{ bd:serviceParam wikibase:language "[AUTO_LANGUAGE],{wikilang}" }} .
     OPTIONAL {{
         ?item wdt:P21 ?genere .
     }}
 }} ORDER BY ?article
-""".format(host=host, lang=wikilang)
+"""
 
 headers = {
     "Accept": "text/csv",
-    "User-Agent": "darreresBio/0.1.0 (https://github.com/WikimediaCAT/wikidata-pylisting; toniher@wikimedia.cat) Python/3.7",
+    "User-Agent": "darreresBio/0.1.0 (https://github.com/WikimediaCAT/wikidata-pylisting; toniher@wikimedia.cat)",
 }
 params = {"query": query}
 response = requests.get(
@@ -473,7 +462,8 @@ c = pd.read_csv(io.StringIO(response.content.decode("utf-8")))
 c["article"] = c["article"].apply(
     lambda x: unquote(x.replace("https://ca.wikipedia.org/wiki/", ""))
 )
-c["genere"] = c["genere"].astype("str")
+# pandas 3 keeps NaN in str columns; code below relies on the literal "nan"
+c["genere"] = c["genere"].fillna("nan").astype("str")
 c["genere"] = c["genere"].apply(
     lambda x: x.replace("http://www.wikidata.org/entity/", "")
 )
@@ -500,7 +490,7 @@ print(missing)
 
 
 def retrieve_creation(missing):
-    new_stored = pd.DataFrame(columns=["article", "cdate", "cuser"])
+    records = []
 
     # Define the number of retries and the delay between retries
     max_retries = 3
@@ -544,13 +534,12 @@ def retrieve_creation(missing):
                         if "user" in page["revisions"][0]:
                             userrev = page["revisions"][0]["user"]
 
-                        new_stored = new_stored.append(
-                            {"article": titles, "cdate": timestamp, "cuser": userrev},
-                            ignore_index=True,
+                        records.append(
+                            {"article": titles, "cdate": timestamp, "cuser": userrev}
                         )
                         time.sleep(1)
 
-    return new_stored
+    return pd.DataFrame(records, columns=["article", "cdate", "cuser"])
 
 
 if not args.reuse:

@@ -1,8 +1,7 @@
 #!/usr/bin/env python
-# -*- coding: utf-8 -*-
 
-from bs4 import BeautifulSoup
 import requests
+from bs4 import BeautifulSoup
 
 url = "https://dumps.wikimedia.org/other/wikibase/wikidatawiki/"
 
@@ -13,16 +12,16 @@ arrlist = []
 
 def checkElement(checkurl, ending):
     checkpage = requests.get(checkurl).text
-    soup = BeautifulSoup(checkpage, 'html.parser')
-    for node in soup.find_all('a'):
-        if node.get('href').endswith(ending):
+    soup = BeautifulSoup(checkpage, "html.parser")
+    for node in soup.find_all("a"):
+        if node.get("href").endswith(ending):
             return True
 
 
-soup = BeautifulSoup(page, 'html.parser')
-for node in soup.find_all('a'):
-    if node.get('href').endswith("/"):
-        arrlist.append(node.get('href'))
+soup = BeautifulSoup(page, "html.parser")
+for node in soup.find_all("a"):
+    if node.get("href").endswith("/"):
+        arrlist.append(node.get("href"))
 
 arrlist.sort(reverse=True)
 

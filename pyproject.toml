@@ -1,0 +1,26 @@
+[project]
+name = "wikidata-pylisting"
+version = "0.2.0"
+description = "Scripts to retrieve biography data from Wikidata and combine it with other APIs (Catalan Wikipedia)"
+readme = "README.md"
+license-files = ["LICENSE"]
+requires-python = ">=3.14"
+dependencies = [
+    "beautifulsoup4>=4.15.0",
+    "mwclient>=0.11.0",
+    "mysqlclient>=2.3.2",
+    "pandas>=3.1.2",
+    "requests>=2.34.2",
+]
+
+[dependency-groups]
+dev = ["prek>=0.6.1", "ruff>=0.17.8"]
+
+[tool.uv]
+package = false
+
+[tool.ruff]
+target-version = "py314"
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F", "I", "UP"]

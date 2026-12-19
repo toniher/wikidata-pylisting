@@ -1,46 +1,57 @@
 #!/usr/bin/env python
-# -*- coding: utf-8 -*-
 
-import pprint
-import json
-import mwclient
 import argparse
-import pprint
+import json
 import time
 
+import mwclient
+
+data = {}
+
 # Import JSON configuration
-parser = argparse.ArgumentParser(description="""Script for adding Autoritat template via API""")
-parser.add_argument("-config",help="""Path to a JSON file with configuration options!""")
-parser.add_argument("-file",help="""Path to a JSON file with configuration options!""")
+parser = argparse.ArgumentParser(
+    description="""Script for adding Autoritat template via API"""
+)
+parser.add_argument(
+    "-config", help="""Path to a JSON file with configuration options!"""
+)
+parser.add_argument("-file", help="""Path to a JSON file with configuration options!""")
 
 args = parser.parse_args()
 
 if "config" in args:
-		if args.config is not None:
-				with open(args.config) as json_data_file:
-						data = json.load(json_data_file)
+    if args.config is not None:
+        with open(args.config) as json_data_file:
+            data = json.load(json_data_file)
+
+host = "ca.wikipedia.org"
+user = None
+pwd = None
+protocol = "https"
 
 if "mw" in data:
-		if "host" in data["mw"]:
-				host = data["mw"]["host"]
-		if "user" in data["mw"]:
-				user = data["mw"]["user"]
-		if "password" in data["mw"]:
-				pwd = data["mw"]["password"]
-		if "protocol" in data["mw"]:
-				protocol = data["mw"]["protocol"]
+    if "host" in data["mw"]:
+        host = data["mw"]["host"]
+    if "user" in data["mw"]:
+        user = data["mw"]["user"]
+    if "password" in data["mw"]:
+        pwd = data["mw"]["password"]
+    if "protocol" in data["mw"]:
+        protocol = data["mw"]["protocol"]
 
 site = mwclient.Site(host, scheme=protocol)
-if user and pwd :
-		# Login parameters
-		site.login(user, pwd)
+if user and pwd:
+    # Login parameters
+    site.login(user, pwd)
+
 
 def update_wiki(site, pagename, content):
 
-    page = site.pages[ pagename ]
+    page = site.pages[pagename]
     summary = "Afegida plantilla Autoritat"
-    if page.can('edit'):
-        page.save( content, summary=summary, minor=False, bot=True)
+    if page.can("edit"):
+        page.edit(content, summary=summary, minor=False, bot=True)
+
 
 def process_content(content):
 
@@ -51,7 +62,6 @@ def process_content(content):
     lines = content.split("\n")
 
     for line in lines:
-
         if line.find("[[Categor") >= 0 and done == 0:
             new_content = new_content + plantilla + "\n"
             done = done + 1
@@ -66,26 +76,25 @@ def process_content(content):
 
     return new_content
 
+
 with open(args.file) as fp:
+    for line in fp:
+        pageline = line.strip()
+        page = site.Pages[pageline]
 
-	for line in fp:
+        content = page.text()
 
-		pageline = line.strip()
-		page = site.Pages[pageline]
+        # If enpty content (new page) exit
+        if not content:
+            continue
 
-		content = page.text()
+        new_content = process_content(content)
 
-		# If enpty content (new page) exit
-		if not content :
-			continue
+        if new_content is None:
+            continue
 
-		new_content = process_content( content )
+        if (new_content) and (content != new_content):
+            update_wiki(site, pageline, new_content)
 
-		if new_content is None :
-			continue
-
-		if ( new_content ) and ( content != new_content ) :
-		   update_wiki(site, pageline, new_content)
-
-		print( pageline )
-		time.sleep( 30 )
+        print(pageline)
+        time.sleep(30)

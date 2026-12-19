@@ -2,7 +2,7 @@
 set -ueo pipefail
 
 CUR=$(pwd)
-DATE=$(python getDateLastDump.py)
+DATE=$(uv run python getDateLastDump.py)
 DOWN=/data/wikidata
 CONFJSON="../allbios.json"
 
@@ -32,9 +32,9 @@ status=$?
 if test $status -eq 0
 then
 	# Process file
-	cd $CUR; python autoritiesCheck.py -config ${CONFJSON} -authorities conf/autoritats.tsv -dump $DOWN/wikidata-$DATE-all.json.gz
-	cd $CUR; python autStats.py -config ${CONFJSON}
-	cd $CUR; python autStats.py -config ${CONFJSON} -specific dones
+	cd $CUR; uv run python autoritiesCheck.py -config ${CONFJSON} -authorities conf/autoritats.tsv -dump $DOWN/wikidata-$DATE-all.json.gz
+	cd $CUR; uv run python autStats.py -config ${CONFJSON}
+	cd $CUR; uv run python autStats.py -config ${CONFJSON} -specific dones
 else
 	exit 1
 fi

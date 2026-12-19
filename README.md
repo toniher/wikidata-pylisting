@@ -14,18 +14,18 @@ Scripts per a recuperar dades de Wikidata i combinar-les amb altres API
 
 # Instal·lació i ús
 
-## pyenv
+## uv
+Requires Python 3.14 and the MariaDB/MySQL client headers (`libmariadb-dev` or `libmysqlclient-dev`) to build `mysqlclient`.
+Install [uv](https://docs.astral.sh/uv/) and sync the environment (dependencies in `pyproject.toml`):
 
-Install [pyenv](https://github.com/pyenv/pyenv) and a Python version if necessary:
+    uv sync
+    uv run python llistaBios.py --config ../allbios.json
 
-    pyenv install 3.7.12
+## Pre-commit
+Hooks (ruff, uv-lock, basic checks) run with [prek](https://github.com/j178/prek):
 
-Install [virtualenv](https://github.com/pyenv/pyenv-virtualenv) plugin and then enable the virtual environment:
-
-    pyenv virtualenv 3.7.4 pylisting
-    pyenv shell pylisting
-    pip install -r requirements.txt
-
+    uv run prek install
+    uv run prek run --all-files
 ## Llistat d'últimes entrades de dones
 
 SPARQL
