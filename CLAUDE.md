@@ -31,7 +31,7 @@ uv run python autStats.py -config ../allbios.json [-specific dones]
 uv run python evoStats.py -config ../allbios.json
 uv run python whatLinksHere.py -config ../allbios.json -title Plantilla:Autoritat
 uv run python afegeixAutoritat.py -config ../allbios.json -file llistatpagines.txt
-./downloadDump.sh   # getDateLastDump.py -> download+md5 check latest dump into /data/wikidata -> autoritiesCheck -> autStats (all + dones)
+./downloadDump.sh   # weekly cron: newest *complete* dump (getDateLastDump.py checks md5sums) -> download+md5 into $DOWN -> autoritiesCheck -> autStats (all + dones); skips already-processed dates ($DOWN/last_processed), flock-guarded
 ```
 
 **Side effects:** running scripts edits live Wikipedia pages (`page.save(..., bot=True)`) when MW credentials are configured, and drops/recreates MySQL tables. Don't run them casually.
