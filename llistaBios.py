@@ -1,11 +1,9 @@
 #!/usr/bin/env python
 
 import argparse
-import io
 import json
 import pprint
 import time
-from urllib.parse import unquote
 
 import mwclient
 import MySQLdb
@@ -87,7 +85,10 @@ if "milestonepage" in data:
 if "checkpage" in data:
     checkpage = data["checkpage"]
 
-site = mwclient.Site(host, scheme=protocol)
+USER_AGENT = "darreresBio/0.1.0 (https://github.com/WikimediaCAT/wikidata-pylisting; toniher@wikimedia.cat)"
+
+# mwclient honours maxlag (max_lag=3) and retries itself when servers are lagged
+site = mwclient.Site(host, scheme=protocol, clients_useragent=USER_AGENT)
 if user and pwd:
     # Login parameters
     site.login(user, pwd)
@@ -140,14 +141,16 @@ def insertInDB(new_stored, lang, conn):
             print("NO USER AT: " + row["article"])
             cuser = None
 
+        # COLLATE instead of BINARY(article): same exact match, but keeps idx_article
+        # usable (BINARY on the column forced a full scan per row)
         c.execute(
-            "SELECT * from bios where BINARY article = %s and lang = %s",
+            "SELECT 1 from bios where article = %s COLLATE utf8mb4_bin and lang = %s",
             [row["article"], lang],
         )
         if c.rowcount > 0:
             print("UPDATE " + row["article"])
             c.execute(
-                "UPDATE `bios` SET `cdate` = %s, `cuser` = %s where BINARY article = %s and lang = %s",
+                "UPDATE `bios` SET `cdate` = %s, `cuser` = %s where article = %s COLLATE utf8mb4_bin and lang = %s",
                 [cdate, cuser, row["article"], lang],
             )
         else:
@@ -237,23 +240,21 @@ def saveToDb(toprint, conn):
     )
     c.execute("INSERT INTO `run` (`name`) VALUES (%s)", ["bios"])
 
-    for index, row in toprint.iterrows():
-        genere = None if row["genere"] == "nan" else row["genere"]
-
-        c.execute(
-            "INSERT INTO `gender` (`id`, `gender`) VALUES (%s, %s)",
-            [row["item"], genere],
-        )
-
+    # executemany sends multi-row INSERTs: ~200k rows in seconds, not row by row
+    c.executemany(
+        "INSERT INTO `gender` (`id`, `gender`) VALUES (%s, %s)",
+        [
+            (item, None if genere == "nan" else genere)
+            for item, genere in zip(toprint["item"], toprint["genere"])
+        ],
+    )
     conn.commit()
 
     toprint = toprint.drop_duplicates(subset=["item", "article"], keep="last")
-    for index, row in toprint.iterrows():
-        c.execute(
-            "INSERT INTO `wikidata` (`id`, `article`) VALUES (%s, %s)",
-            [row["item"], row["article"]],
-        )
-
+    c.executemany(
+        "INSERT INTO `wikidata` (`id`, `article`) VALUES (%s, %s)",
+        list(zip(toprint["item"], toprint["article"])),
+    )
     conn.commit()
 
     return True
@@ -264,9 +265,8 @@ def cleanDb(conn):
     c.execute("SELECT * from wikidata")
 
     if c.rowcount > 0:
-        # TODO Proceed cleaning
         c.execute(
-            "delete from bios where article in (select b.article from bios b left join wikidata w on b.article=w.article where w.id is null order by b.article ) ;"
+            "DELETE b FROM bios b LEFT JOIN wikidata w ON b.article = w.article WHERE w.id IS NULL"
         )
 
     conn.commit()
@@ -436,32 +436,94 @@ cur.execute("CREATE INDEX IF NOT EXISTS `idx_lang` ON bios (`lang`);")
 cur.execute("CREATE INDEX IF NOT EXISTS `idx_cdate` ON bios (`cdate`);")
 cur.execute("CREATE INDEX IF NOT EXISTS `idx_cuser` ON bios (`cuser`);")
 
-query = f"""
-SELECT ?item ?genere ?article WHERE {{
-    ?item wdt:P31 wd:Q5 .
-    ?article schema:about ?item .
-    ?article schema:isPartOf <https://{host}/> .
-    #SERVICE wikibase:label {{ bd:serviceParam wikibase:language "[AUTO_LANGUAGE],{wikilang}" }} .
-    OPTIONAL {{
-        ?item wdt:P21 ?genere .
-    }}
-}} ORDER BY ?article
-"""
+headers = {"Accept": "text/csv", "User-Agent": USER_AGENT}
 
-headers = {
-    "Accept": "text/csv",
-    "User-Agent": "darreresBio/0.1.0 (https://github.com/WikimediaCAT/wikidata-pylisting; toniher@wikimedia.cat)",
-}
-params = {"query": query}
-response = requests.get(
-    "https://query.wikidata.org/sparql", headers=headers, params=params
-)
 
-c = pd.read_csv(io.StringIO(response.content.decode("utf-8")))
+def fetch_wiki_items():
+    """Map article (underscored title) -> QID for all main-namespace articles,
+    from the wiki's own page props (cheap, paginated, no timeouts)."""
+    items = {}
+    cont = {}
+    while True:
+        result = site.api(
+            "query",
+            generator="allpages",
+            gapnamespace=0,
+            gapfilterredir="nonredirects",
+            gaplimit="max",
+            prop="pageprops",
+            ppprop="wikibase_item",
+            **cont,
+        )
+        for page in result.get("query", {}).get("pages", {}).values():
+            if "wikibase_item" in page.get("pageprops", {}):
+                items[page["title"].replace(" ", "_")] = page["pageprops"][
+                    "wikibase_item"
+                ]
+        if "continue" not in result:
+            return items
+        cont = result["continue"]
 
-c["article"] = c["article"].apply(
-    lambda x: unquote(x.replace("https://ca.wikipedia.org/wiki/", ""))
-)
+
+def sparql_json(query, max_retries=5):
+    """Run a WDQS query. WDQS answers a timed-out query with HTTP 200 and a
+    truncated body, so only a response that parses as complete JSON counts."""
+    for attempt in range(1, max_retries + 1):
+        try:
+            r = requests.post(
+                "https://query.wikidata.org/sparql",
+                data={"query": query},
+                headers={
+                    "Accept": "application/sparql-results+json",
+                    "User-Agent": USER_AGENT,
+                },
+                timeout=120,
+            )
+            if r.status_code == 200:
+                return r.json()["results"]["bindings"]
+            wait = int(r.headers.get("Retry-After", 30 * attempt))
+            print(f"WDQS HTTP {r.status_code}, retrying in {wait}s")
+        except (requests.RequestException, ValueError) as e:
+            wait = 30 * attempt
+            print(f"WDQS failed ({e}), retrying in {wait}s")
+        time.sleep(wait)
+    raise SystemExit("WDQS query failed repeatedly; aborting before touching the DB")
+
+
+def fetch_bios(batch=5000):
+    """Humans (P31=Q5) with an article in this wiki, one row per gender value.
+    A single SPARQL query over all sitelinks times out on WDQS (and comes back
+    silently truncated), so check the wiki's QIDs in batches instead."""
+    items = fetch_wiki_items()
+    print(f"{len(items)} articles with a Wikidata item")
+    article_of = {}
+    for article, qid in items.items():
+        article_of.setdefault(qid, []).append(article)
+    qids = list(article_of)
+    rows = []
+    for i in range(0, len(qids), batch):
+        values = " ".join("wd:" + q for q in qids[i : i + batch])
+        bindings = sparql_json(
+            'SELECT ?item ?genere WHERE { hint:Query hint:optimizer "None" . '
+            f"VALUES ?item {{ {values} }} ?item wdt:P31 wd:Q5 . "
+            "OPTIONAL { ?item wdt:P21 ?genere } }"
+        )
+        for b in bindings:
+            qid = b["item"]["value"].replace("http://www.wikidata.org/entity/", "")
+            g = b.get("genere")
+            # "unknown value" (somevalue) may come as a blank node: keep the
+            # CSV-style "_:" prefix the code below maps to "unknown"
+            genere = g and ("_:" + g["value"] if g["type"] == "bnode" else g["value"])
+            for article in article_of[qid]:
+                rows.append({"item": qid, "genere": genere, "article": article})
+        print(f"WDQS: {min(i + batch, len(qids))}/{len(qids)} items, {len(rows)} rows")
+    return pd.DataFrame(rows, columns=["item", "genere", "article"]).sort_values(
+        by="article"
+    )
+
+
+c = fetch_bios()
+
 # pandas 3 keeps NaN in str columns; code below relies on the literal "nan"
 c["genere"] = c["genere"].fillna("nan").astype("str")
 c["genere"] = c["genere"].apply(
@@ -472,13 +534,18 @@ c["genere"] = c["genere"].apply(lambda x: "unknown" if x.startswith("_") else x)
 
 c["genere"] = c["genere"].apply(lambda x: "unknown" if "wikidata.org" in x else x)
 
-c["item"] = c["item"].apply(lambda x: x.replace("http://www.wikidata.org/entity/", ""))
-
 # Double check outcome
 c.to_csv("/tmp/allbios.csv", index=False)
 
 # Get stored info
 stored = pd.read_sql_query("SELECT * from `bios`", conn)
+
+# Safety net: cleanDb() deletes bios rows missing from the new list, so never
+# continue with a list that is suspiciously smaller than what is stored
+if c["article"].nunique() < 0.9 * stored["article"].nunique():
+    raise SystemExit(
+        f"Only {c['article'].nunique()} bios fetched vs {stored['article'].nunique()} stored; aborting"
+    )
 
 # Merge both subsets centered in actual data
 current = pd.merge(c, stored, how="left", on="article")
@@ -489,8 +556,16 @@ print("MISSING CUSER OR CDATE")
 print(missing)
 
 
-def retrieve_creation(missing):
+def retrieve_creation(missing, flush_every=500):
+    """Creation date/user of each missing article (one API call each: the API
+    can only return a page's first revision in single-page mode).
+    Results are written to the DB every `flush_every` articles, so an
+    interrupted run (e.g. the first, very long one) resumes where it stopped,
+    and the MySQL connection never idles long enough to time out."""
     records = []
+    pending = []
+    missing = missing.drop_duplicates(subset=["article"])
+    print(f"{len(missing)} articles to query")
 
     # Define the number of retries and the delay between retries
     max_retries = 3
@@ -534,10 +609,20 @@ def retrieve_creation(missing):
                         if "user" in page["revisions"][0]:
                             userrev = page["revisions"][0]["user"]
 
-                        records.append(
+                        pending.append(
                             {"article": titles, "cdate": timestamp, "cuser": userrev}
                         )
-                        time.sleep(1)
+        # No fixed sleep: serial requests are within API etiquette and mwclient
+        # backs off on maxlag/ratelimit. A sleep(1) here made a first run take days.
+        if len(pending) >= flush_every:
+            insertInDB(pd.DataFrame(pending), wikilang, conn)
+            records += pending
+            pending = []
+            print(f"Saved {len(records)} so far")
+
+    if pending:
+        insertInDB(pd.DataFrame(pending), wikilang, conn)
+        records += pending
 
     return pd.DataFrame(records, columns=["article", "cdate", "cuser"])
 
@@ -552,9 +637,8 @@ if not args.reuse:
     new_stored.to_csv("/tmp/allbios.missing.csv", index=False)
 else:
     new_stored = pd.read_csv("/tmp/allbios.missing.csv")
-
-# INSERT or REPLACE sqlite new_stored
-insertInDB(new_stored, wikilang, conn)
+    # INSERT or REPLACE (without --reuse, retrieve_creation already saved them)
+    insertInDB(new_stored, wikilang, conn)
 
 # Repeat stored
 stored2 = pd.read_sql_query("SELECT * from `bios`", conn)

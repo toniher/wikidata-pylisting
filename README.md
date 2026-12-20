@@ -130,7 +130,9 @@ Configuració, mitjançant variables d'entorn:
        uv run python whatLinksHere.py -config ../allbios.json -title Plantilla:Autoritat  # whatlinks
        ./downloadDump.sh                                                                  # authorities, authtypes + taulers
 
-   La primera execució de `downloadDump.sh` triga moltes hores (la descàrrega i després el recorregut de tot el dump). Executeu-la dins de `tmux`/`screen` o amb `nohup`.
+   Les primeres execucions són llargues. Feu-les dins de `tmux`/`screen` o amb `nohup`:
+   * `llistaBios.py`: ~15 h la primera vegada (vegeu [Rendiment de `llistaBios.py`](#rendiment-de-llistabiospy)). Si s'interromp, torneu-lo a executar (sense `--reuse`) i continua on s'havia quedat.
+   * `downloadDump.sh`: moltes hores (la descàrrega i després el recorregut de tot el dump).
 
 7. **Cron**: executeu `crontab -e` amb el mateix usuari i afegiu-hi alguna cosa semblant a:
 
@@ -141,16 +143,28 @@ Configuració, mitjançant variables d'entorn:
        # Dump de Wikidata + autoritats: setmanal, dijous a les 02:00
        0 2 * * 4  $REPO/downloadDump.sh >> /var/log/wikidata-pylisting/dump.log 2>&1
        # Llistes de biografies i ús de la plantilla, que fan servir els taulers: setmanal, dimecres
-       0 3 * * 3  cd $REPO && uv run python llistaBios.py --config ../allbios.json >> /var/log/wikidata-pylisting/bios.log 2>&1
+       0 3 * * 3  cd $REPO && flock -n /tmp/llistaBios.lock uv run python llistaBios.py --config ../allbios.json >> /var/log/wikidata-pylisting/bios.log 2>&1
        30 5 * * 3 cd $REPO && uv run python whatLinksHere.py -config ../allbios.json -title Plantilla:Autoritat >> /var/log/wikidata-pylisting/whatlinks.log 2>&1
        # Evolució de biografies de dones: mensual
        0 6 1 * *  cd $REPO && uv run python evoStats.py -config ../allbios.json >> /var/log/wikidata-pylisting/evo.log 2>&1
 
    Notes:
+   * `flock -n` evita que una execució de `llistaBios.py` comenci mentre l'anterior encara s'executa (per exemple, si la primera càrrega encara no ha acabat). `downloadDump.sh` ja porta el seu propi bloqueig.
    * El cron té un `PATH` mínim, de manera que la línia `PATH` ha d'incloure el directori on hi ha `uv`.
    * Creeu primer el directori de registres: `sudo mkdir -p /var/log/wikidata-pylisting && sudo chown "$USER" /var/log/wikidata-pylisting`. Valoreu afegir-hi una regla de `logrotate`.
    * El dijous és una proposta: el dump JSON d'una execució amb data de dilluns sol estar complet dimarts o dimecres. Com que l'script omet els dumps ja processats, una programació diària (`0 2 * * *`) també és segura i agafa cada dump tan bon punt és complet.
    * Si `MAILTO` està definit i la màquina pot enviar correu, el cron envia per correu qualsevol sortida no redirigida. Els errors apareixen al registre com a línies amb data i hora.
+
+## Rendiment de `llistaBios.py`
+
+* **Llista de biografies**: una sola consulta SPARQL de tots els humans amb article a la Viquipèdia supera el límit de 60 s del WDQS. El WDQS respon igualment amb HTTP 200 però amb el resultat **tallat**, i les biografies que faltaven s'esborraven de `bios`. Ara l'script:
+  1. obté la correspondència article → element de Wikidata de l'API de la Viquipèdia (`pageprops`, ~10 min);
+  2. comprova P31 = Q5 i P21 al WDQS en lots de 5.000 elements (~15 min, cada consulta molt per sota del límit);
+  3. si una consulta falla de manera repetida, s'atura abans de tocar la base de dades. També s'atura si la llista nova té menys del 90 % de les biografies desades.
+* **Dates i usuaris de creació**: l'API només dona la primera revisió d'una pàgina en consultes d'una sola pàgina, de manera que cal una petició per article (~0,25 s). Per a ~210.000 articles, la primera càrrega triga **~14 h**. Abans hi havia una pausa d'1 s per petició, que la feia durar ~3 dies. Les execucions següents només consulten els articles nous.
+  * Els resultats es desen a la base de dades cada 500 articles. Una execució interrompuda es reprèn on s'havia quedat, i la connexió MySQL no queda inactiva prou temps per a tancar-se per `wait_timeout`.
+  * Les peticions són en sèrie, tal com demana la [política d'ús de l'API](https://www.mediawiki.org/wiki/API:Etiquette), amb un User-Agent descriptiu, i `mwclient` espera automàticament quan els servidors van carregats (`maxlag`).
+* **Base de dades**: les comprovacions per article fan servir l'índex (abans, `BINARY article` recorria tota la taula per a cada fila). Les taules `wikidata` i `gender` s'omplen amb insercions de múltiples files, i la neteja de `bios` és un únic `DELETE ... JOIN`.
 
 ## Operacions
 
