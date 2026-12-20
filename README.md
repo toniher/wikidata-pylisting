@@ -130,7 +130,7 @@ Configuració, mitjançant variables d'entorn:
 
 6. **Primera càrrega**, en aquest ordre, perquè `autStats.py` combina taules que omplen altres scripts:
 
-       uv run python llistaBios.py --config ../allbios.json                               # bios, wikidata, gender
+       uv run python -u llistaBios.py --config ../allbios.json                            # bios, wikidata, gender
        uv run python whatLinksHere.py -config ../allbios.json -title Plantilla:Autoritat  # whatlinks
        ./downloadDump.sh                                                                  # authorities, authtypes + taulers
 
@@ -147,7 +147,7 @@ Configuració, mitjançant variables d'entorn:
        # Dump de Wikidata + autoritats: setmanal, dijous a les 02:00
        0 2 * * 4  $REPO/downloadDump.sh >> /var/log/wikidata-pylisting/dump.log 2>&1
        # Llistes de biografies i ús de la plantilla, que fan servir els taulers: setmanal, dimecres
-       0 3 * * 3  cd $REPO && flock -n /tmp/llistaBios.lock uv run python llistaBios.py --config ../allbios.json >> /var/log/wikidata-pylisting/bios.log 2>&1
+       0 3 * * 3  cd $REPO && flock -n /tmp/llistaBios.lock uv run python -u llistaBios.py --config ../allbios.json >> /var/log/wikidata-pylisting/bios.log 2>&1
        30 5 * * 3 cd $REPO && uv run python whatLinksHere.py -config ../allbios.json -title Plantilla:Autoritat >> /var/log/wikidata-pylisting/whatlinks.log 2>&1
        # Evolució de biografies de dones: mensual
        0 6 1 * *  cd $REPO && uv run python evoStats.py -config ../allbios.json >> /var/log/wikidata-pylisting/evo.log 2>&1
@@ -172,6 +172,11 @@ Configuració, mitjançant variables d'entorn:
 
 ## Operacions
 
+* Seguir `llistaBios.py` (sobretot la primera càrrega). Amb `-u` la sortida no queda retinguda en memòria intermèdia quan es redirigeix a un fitxer:
+
+      tail -f /var/log/wikidata-pylisting/bios.log | grep -E "articles|WDQS|Saved|failed|aborting"
+
+  Fases: `N articles with a Wikidata item` (API de la Viquipèdia) → `WDQS: x/y items` (lots de Wikidata) → `N articles to query` (total de dates de creació a demanar) → `Saved N so far` cada 500 articles (~2 min). Temps restant ≈ (total − desats) × 0,25 s. També es pot veure el progrés a la base de dades, que creix de 500 en 500: `SELECT COUNT(*) FROM bios;`
 * Comprovar l'estat: `tail /var/log/wikidata-pylisting/dump.log` i `cat /data/wikidata/last_processed`.
 * Forçar que es torni a processar el dump actual: `rm /data/wikidata/last_processed && ./downloadDump.sh`.
 * Veure quin dump s'utilitzaria: `uv run python getDateLastDump.py`.
