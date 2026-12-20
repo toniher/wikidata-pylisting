@@ -17,6 +17,9 @@ dev = ["prek>=0.6.1", "ruff>=0.17.8"]
 
 [tool.uv]
 package = false
+# uv-managed Python ships the headers (Python.h) needed to build mysqlclient;
+# a system Python usually lacks them unless python3.x-dev is installed
+python-preference = "only-managed"
 
 [tool.ruff]
 target-version = "py314"

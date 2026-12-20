@@ -99,6 +99,10 @@ Configuració, mitjançant variables d'entorn:
 
        curl -LsSf https://astral.sh/uv/install.sh | sh
 
+   El projecte obliga uv a fer servir el seu propi Python (`python-preference = "only-managed"` a `pyproject.toml`), que ja inclou les capçaleres (`Python.h`) necessàries per a compilar `mysqlclient`. Un Python del sistema no les sol tenir si no s'instal·la `python3.14-dev`. Si en sincronitzar apareix l'error *«you need to install a library that provides `Python.h`»*, l'entorn `.venv` es va crear amb el Python del sistema: esborreu-lo i torneu a sincronitzar:
+
+       rm -rf .venv && uv sync
+
 2. **Disc**: `$DOWN` necessita espai per a un dump més marge, uns **250 GB** lliures (el dump creix amb el temps). L'usuari del cron n'ha de ser el propietari:
 
        sudo mkdir -p /data/wikidata && sudo chown "$USER" /data/wikidata
