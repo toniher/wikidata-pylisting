@@ -13,9 +13,9 @@ pp = pprint.PrettyPrinter(indent=4)
 parser = argparse.ArgumentParser(
     description="""Script for retrieving and storing whatlinks"""
 )
-parser.add_argument("-title", help="""Page title""")
+parser.add_argument("-t", "--title", help="""Page title""")
 parser.add_argument(
-    "-config", help="""Path to a JSON file with configuration options!"""
+    "-c", "--config", help="""Path to a JSON file with configuration options!"""
 )
 args = parser.parse_args()
 

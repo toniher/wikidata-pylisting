@@ -16,7 +16,7 @@ parser = argparse.ArgumentParser(
     description="""Script for generating evolution stats"""
 )
 parser.add_argument(
-    "-config", help="""Path to a JSON file with configuration options!"""
+    "-c", "--config", help="""Path to a JSON file with configuration options!"""
 )
 # parser.add_argument("-specific",help="""Specific mode""")
 args = parser.parse_args()

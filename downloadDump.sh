@@ -71,9 +71,9 @@ fi
 
 cd "$SCRIPTDIR"
 log "Processing authorities"
-uv run python autoritiesCheck.py -config "$CONFJSON" -authorities conf/autoritats.tsv -dump "$DOWN/$FILE"
-uv run python autStats.py -config "$CONFJSON"
-uv run python autStats.py -config "$CONFJSON" -specific dones
+uv run python autoritiesCheck.py --config "$CONFJSON" --authorities conf/autoritats.tsv --dump "$DOWN/$FILE"
+uv run python autStats.py --config "$CONFJSON"
+uv run python autStats.py --config "$CONFJSON" --specific dones
 
 echo "$DATE" >"$STATE"
 log "Done ($DATE)"

@@ -15,10 +15,10 @@ pp = pprint.PrettyPrinter(indent=4)
 # Import JSON configuration
 parser = argparse.ArgumentParser(description="""Script for testing MediaWiki API""")
 parser.add_argument(
-    "--config", help="""Path to a JSON file with configuration options!"""
+    "-c", "--config", help="""Path to a JSON file with configuration options!"""
 )
-parser.add_argument("--lang", help="""Wiki language to use""")
-parser.add_argument("--reuse", action="store_true", help="Reuse")
+parser.add_argument("-l", "--lang", help="""Wiki language to use""")
+parser.add_argument("-r", "--reuse", action="store_true", help="Reuse")
 
 args = parser.parse_args()
 

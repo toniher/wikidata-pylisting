@@ -13,9 +13,9 @@ parser = argparse.ArgumentParser(
     description="""Script for adding Autoritat template via API"""
 )
 parser.add_argument(
-    "-config", help="""Path to a JSON file with configuration options!"""
+    "-c", "--config", help="""Path to a JSON file with configuration options!"""
 )
-parser.add_argument("-file", help="""Path to a JSON file with configuration options!""")
+parser.add_argument("-f", "--file", help="""File with one page title per line""")
 
 args = parser.parse_args()
 

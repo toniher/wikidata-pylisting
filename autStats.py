@@ -17,9 +17,9 @@ parser = argparse.ArgumentParser(
     description="""Script for generating authority stats"""
 )
 parser.add_argument(
-    "-config", help="""Path to a JSON file with configuration options!"""
+    "-c", "--config", help="""Path to a JSON file with configuration options!"""
 )
-parser.add_argument("-specific", help="""Specific mode""")
+parser.add_argument("-s", "--specific", help="""Specific mode""")
 args = parser.parse_args()
 
 host = "ca.wikipedia.org"

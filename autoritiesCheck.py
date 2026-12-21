@@ -14,10 +14,10 @@ pp = pprint.PrettyPrinter(indent=4)
 parser = argparse.ArgumentParser(
     description="""Script for parsing authorities from dumps and DB"""
 )
-parser.add_argument("-dump", help="""Path to Dump file""")
-parser.add_argument("-authorities", help="""Path to Authorities file""")
+parser.add_argument("-d", "--dump", help="""Path to Dump file""")
+parser.add_argument("-a", "--authorities", help="""Path to Authorities file""")
 parser.add_argument(
-    "-config", help="""Path to a JSON file with configuration options!"""
+    "-c", "--config", help="""Path to a JSON file with configuration options!"""
 )
 args = parser.parse_args()
 

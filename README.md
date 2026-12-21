@@ -50,7 +50,7 @@ Consulta:
 
 * Dumps de Wikidata a: https://dumps.wikimedia.org/wikidatawiki/entities/
 
-      uv run python autoritiesCheck.py -config ../allbios.json -authorities conf/autoritats.tsv -dump /data/wikidata/wikidata-20261214-all.json.gz
+      uv run python autoritiesCheck.py --config ../allbios.json --authorities conf/autoritats.tsv --dump /data/wikidata/wikidata-20261214-all.json.gz
 
 Normalment no s'executa a mà: `downloadDump.sh` descarrega el dump i l'executa, com a tasca cron setmanal (vegeu [Desplegament](#desplegament)).
 
@@ -58,12 +58,12 @@ Normalment no s'executa a mà: `downloadDump.sh` descarrega el dump i l'executa,
 
 Recupera pàgines amb plantilla autoritat:
 
-      python whatLinksHere.py -config ../allbios.json -title  Plantilla:Autoritat
+      python whatLinksHere.py --config ../allbios.json --title  Plantilla:Autoritat
 
 
 ## Addició de plantilla Autoritat
 
-      python afegeixAutoritat.py -config ../allbios.json -file llistatpagines.txt
+      python afegeixAutoritat.py --config ../allbios.json --file llistatpagines.txt
 
 # Desplegament
 
@@ -79,7 +79,7 @@ Per això l'script:
 2. Surt sense fer res si la data d'aquest dump no és posterior a la de l'últim processat (desada a `$DOWN/last_processed`). Així, la tasca es pot executar més sovint que setmanalment sense descarregar dues vegades.
 3. Agafa un bloqueig (`flock`), de manera que una nova execució surt si l'anterior encara està descarregant o processant.
 4. Esborra els dumps antics de `$DOWN` i descarrega amb `wget -c`. Una descàrrega interrompuda es reprèn, i una de fallida es reintenta (`RETRIES`, 3 per defecte, cada 10 min). El fitxer es comprova amb `md5sum`; si no coincideix, s'esborra i es torna a descarregar.
-5. Executa `autoritiesCheck.py`, `autStats.py` i `autStats.py -specific dones`, i després desa la data a `last_processed`.
+5. Executa `autoritiesCheck.py`, `autStats.py` i `autStats.py --specific dones`, i després desa la data a `last_processed`.
 
 Codis de sortida: `0` = fet, o res a fer / ja s'està executant; `1` = no s'ha trobat cap dump complet, ha fallat la descàrrega o la suma de verificació, o ha fallat algun pas del processament. En els casos d'error no s'actualitza `last_processed`, de manera que la següent execució ho torna a provar.
 
@@ -131,7 +131,7 @@ Configuració, mitjançant variables d'entorn:
 6. **Primera càrrega**, en aquest ordre, perquè `autStats.py` combina taules que omplen altres scripts:
 
        uv run python -u llistaBios.py --config ../allbios.json                            # bios, wikidata, gender
-       uv run python whatLinksHere.py -config ../allbios.json -title Plantilla:Autoritat  # whatlinks
+       uv run python whatLinksHere.py --config ../allbios.json --title Plantilla:Autoritat  # whatlinks
        ./downloadDump.sh                                                                  # authorities, authtypes + taulers
 
    Les primeres execucions són llargues. Feu-les dins de `tmux`/`screen` o amb `nohup`:
@@ -148,9 +148,9 @@ Configuració, mitjançant variables d'entorn:
        0 2 * * 4  $REPO/downloadDump.sh >> /var/log/wikidata-pylisting/dump.log 2>&1
        # Llistes de biografies i ús de la plantilla, que fan servir els taulers: setmanal, dimecres
        0 3 * * 3  cd $REPO && flock -n /tmp/llistaBios.lock uv run python -u llistaBios.py --config ../allbios.json >> /var/log/wikidata-pylisting/bios.log 2>&1
-       30 5 * * 3 cd $REPO && uv run python whatLinksHere.py -config ../allbios.json -title Plantilla:Autoritat >> /var/log/wikidata-pylisting/whatlinks.log 2>&1
+       30 5 * * 3 cd $REPO && uv run python whatLinksHere.py --config ../allbios.json --title Plantilla:Autoritat >> /var/log/wikidata-pylisting/whatlinks.log 2>&1
        # Evolució de biografies de dones: mensual
-       0 6 1 * *  cd $REPO && uv run python evoStats.py -config ../allbios.json >> /var/log/wikidata-pylisting/evo.log 2>&1
+       0 6 1 * *  cd $REPO && uv run python evoStats.py --config ../allbios.json >> /var/log/wikidata-pylisting/evo.log 2>&1
 
    Notes:
    * `flock -n` evita que una execució de `llistaBios.py` comenci mentre l'anterior encara s'executa (per exemple, si la primera càrrega encara no ha acabat). `downloadDump.sh` ja porta el seu propi bloqueig.
