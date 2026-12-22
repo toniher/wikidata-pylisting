@@ -17,6 +17,11 @@ STATE=$DOWN/last_processed
 log() { echo "[$(date '+%F %T')] $*"; }
 
 cd "$SCRIPTDIR"
+if [[ ! -r $CONFJSON ]]; then
+	log "Config $CONFJSON not found (set CONFJSON=/path/to/allbios.json)"
+	exit 1
+fi
+CONFJSON=$(realpath "$CONFJSON")
 mkdir -p "$DOWN"
 
 # One run at a time (a download takes hours)

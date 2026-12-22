@@ -77,16 +77,17 @@ Per això l'script:
 
 1. `getDateLastDump.py` recorre els directoris del més recent al més antic i retorna el primer on `wikidata-AAAAMMDD-all.json.gz` apareix al llistat **i** la seva suma de verificació és a `wikidata-AAAAMMDD-md5sums.txt`, que només s'escriu quan el fitxer és complet. Si el dump més recent encara s'està generant, s'utilitza l'anterior complet.
 2. Surt sense fer res si la data d'aquest dump no és posterior a la de l'últim processat (desada a `$DOWN/last_processed`). Així, la tasca es pot executar més sovint que setmanalment sense descarregar dues vegades.
-3. Agafa un bloqueig (`flock`), de manera que una nova execució surt si l'anterior encara està descarregant o processant.
-4. Esborra els dumps antics de `$DOWN` i descarrega amb `wget -c`. Una descàrrega interrompuda es reprèn, i una de fallida es reintenta (`RETRIES`, 3 per defecte, cada 10 min). El fitxer es comprova amb `md5sum`; si no coincideix, s'esborra i es torna a descarregar.
-5. Executa `autoritiesCheck.py`, `autStats.py` i `autStats.py --specific dones`, i després desa la data a `last_processed`.
+3. Comprova que existeix el fitxer de configuració (`CONFJSON`) abans de començar, perquè un camí erroni no es descobreixi després d'hores de descàrrega.
+4. Agafa un bloqueig (`flock`), de manera que una nova execució surt si l'anterior encara està descarregant o processant.
+5. Esborra els dumps antics de `$DOWN` i descarrega amb `wget -c`. Una descàrrega interrompuda es reprèn, i una de fallida es reintenta (`RETRIES`, 3 per defecte, cada 10 min). El fitxer es comprova amb `md5sum`; si no coincideix, s'esborra i es torna a descarregar.
+6. Executa `autoritiesCheck.py`, `autStats.py` i `autStats.py --specific dones`, i després desa la data a `last_processed`.
 
-Codis de sortida: `0` = fet, o res a fer / ja s'està executant; `1` = no s'ha trobat cap dump complet, ha fallat la descàrrega o la suma de verificació, o ha fallat algun pas del processament. En els casos d'error no s'actualitza `last_processed`, de manera que la següent execució ho torna a provar.
+Codis de sortida: `0` = fet, o res a fer / ja s'està executant; `1` = no es troba el fitxer de configuració, no s'ha trobat cap dump complet, ha fallat la descàrrega o la suma de verificació, o ha fallat algun pas del processament. En els casos d'error no s'actualitza `last_processed`, de manera que la següent execució ho torna a provar.
 
 Configuració, mitjançant variables d'entorn:
 
 * `DOWN` (per defecte `/data/wikidata`): directori de descàrrega. Hi ha un sol dump i els fitxers de bloqueig i d'estat.
-* `CONFJSON` (per defecte `../allbios.json`): fitxer de configuració, amb camí absolut o relatiu al directori del repositori.
+* `CONFJSON` (per defecte `../allbios.json`): fitxer de configuració, amb camí absolut o relatiu al directori del repositori. Si és en un altre lloc: `CONFJSON=/camí/a/allbios.json ./downloadDump.sh` (o `CONFJSON=...` al crontab).
 * `RETRIES` (per defecte `3`): intents de descàrrega.
 
 ## Pas a pas
@@ -143,6 +144,7 @@ Configuració, mitjançant variables d'entorn:
        PATH=/home/USUARI/.local/bin:/usr/local/bin:/usr/bin:/bin
        MAILTO=vos@example.org
        REPO=/camí/a/wikidata-pylisting
+       # CONFJSON=/camí/a/allbios.json   # si no és a $REPO/../allbios.json
 
        # Dump de Wikidata + autoritats: setmanal, dijous a les 02:00
        0 2 * * 4  $REPO/downloadDump.sh >> /var/log/wikidata-pylisting/dump.log 2>&1
@@ -179,6 +181,7 @@ Configuració, mitjançant variables d'entorn:
   Fases: `N articles with a Wikidata item` (API de la Viquipèdia) → `WDQS: x/y items` (lots de Wikidata) → `N articles to query` (total de dates de creació a demanar) → `Saved N so far` cada 500 articles (~2 min). Temps restant ≈ (total − desats) × 0,25 s. També es pot veure el progrés a la base de dades, que creix de 500 en 500: `SELECT COUNT(*) FROM bios;`
 * Comprovar l'estat: `tail /var/log/wikidata-pylisting/dump.log` i `cat /data/wikidata/last_processed`.
 * Forçar que es torni a processar el dump actual: `rm /data/wikidata/last_processed && ./downloadDump.sh`.
+* Reprendre després d'una fallada del processament (p. ex. configuració no trobada): torneu a executar `./downloadDump.sh`; no torna a descarregar el dump, només en repeteix la comprovació `md5sum`.
 * Veure quin dump s'utilitzaria: `uv run python getDateLastDump.py`.
 
 # Consultes
