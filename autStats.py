@@ -100,6 +100,23 @@ def printToWiki(toprint, site, summary, targetpage):
     return True
 
 
+def barChart(labels, values, width):
+    """Bar chart with Mòdul:Chart (Graph extension is disabled in Wikimedia)"""
+
+    if len(values) == 0:
+        return ""
+
+    return (
+        "{{#invoke:Chart|bar chart|height=250|width="
+        + str(width)
+        + "|colors=steelblue|group names=Pàgines|group 1="
+        + ":".join(str(value) for value in values)
+        + "|x legends="
+        + ":".join("<small>" + str(label) + "</small>" for label in labels)
+        + "}}\n"
+    )
+
+
 def printDfoWiki(df, site, summary, targetpage):
 
     text = ""
@@ -277,55 +294,31 @@ text = text + "=== Nombre d'autoritats ===\n"
 # print(aut_freq)
 text = text + "\n{| class='wikitable sortable'\n"
 
-chartx = []
-charty = []
 text = text + "! Autoritat !! Recompte \n"
 for idx, val in aut_freq.items():
-    chartx.append(idx)
-    charty.append(str(val))
     storehash["aut_idx_" + idx] = val
     text = text + "|-\n| " + idx + " || " + str(val) + "\n"
 
 text = text + "|}\n"
 
-text = (
-    text
-    + "{{Graph:Chart|width=600|height=200|type=rect|xAxisAngle = -40|x="
-    + ",".join(chartx)
-    + "|y="
-    + ",".join(charty)
-    + "|showValues=}}\n"
-)
+# Only the most frequent ones, otherwise labels overlap
+aut_top = aut_freq.head(15)
+text = text + barChart(aut_top.index, aut_top, 900)
 # * Pàgines segons nombre de propietats
 
 text = text + "=== Nombre d'autoritats diferents per pàgina ===\n"
 
-chartx = []
-charty = []
-chartxy = {}
 text = text + "\n{| class='wikitable sortable'\n"
 
 text = text + "! Nombre d'autoritats !! Pàgines \n"
 for idx, val in aut_id_freq_autcount.items():
-    chartxy[str(idx)] = str(val)
-    chartx.append(idx)
     storehash["aut_num_" + str(idx)] = val
     text = text + "|-\n| " + str(idx) + " || " + str(val) + "\n"
 
 text = text + "|}\n"
 
-chartx.sort()
-for i in chartx:
-    charty.append(chartxy[str(i)])
-
-text = (
-    text
-    + "{{Graph:Chart|width=600|height=200|type=rect|x="
-    + ",".join(map(lambda x: str(x), chartx))
-    + "|y="
-    + ",".join(charty)
-    + "|showValues=}}\n"
-)
+aut_num = aut_id_freq_autcount.sort_index()
+text = text + barChart(aut_num.index, aut_num, 800)
 
 text = text + "\n=== Pàgines només amb 1 autoritat ===\n\n"
 

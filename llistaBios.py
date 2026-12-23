@@ -412,15 +412,13 @@ def printCountGenere(toprint, mwclient, checkpage, bios_count, wikilang="ca"):
     )
     text = text + "\n----\n"
 
-    list_count = map(lambda x: str(x), toprint["count"].tolist())
-    text = (
-        text
-        + "{{Graph:Chart|width=100|height=100|type=pie|legend=Llegenda|x="
-        + ",".join(list_generes)
-        + "|y="
-        + ",".join(list_count)
-        + "|showValues=}}"
+    slices = "".join(
+        f"({count}:{genere})"
+        for genere, count in zip(list_generes, toprint["count"].tolist())
     )
+    if slices:
+        # Mòdul:Chart, since Graph extension is disabled in Wikimedia
+        text = text + "{{#invoke:Chart|pie chart|radius=100|slices=" + slices + "}}"
 
     page = site.pages[checkpage]
     page.edit(text, summary="Recompte gènere", minor=False, bot=True)

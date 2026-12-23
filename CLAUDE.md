@@ -44,10 +44,12 @@ Scripts communicate only via MySQL tables:
 - `autoritiesCheck.py` — streams the gzipped Wikidata JSON dump line by line, regex-matches item IDs and property IDs listed in `conf/autoritats.tsv` (cols: name, description, P-prop, authtype), rebuilds `authorities` (id, authority prop) and `authtypes`.
 - `whatLinksHere.py` — fills `whatlinks` with pages transcluding a template (e.g. `Plantilla:Autoritat`).
 - `autStats.py` — joins `bios`, `wikidata`, `gender`, `whatlinks`, `authorities`, `authtypes` to publish the authority-control dashboard; `--specific dones` restricts to women and targets the Viquidones page.
-- `evoStats.py` — monthly evolution of women biographies from `bios` → `Viquiprojecte:Viquidones/Evolució`.
+- `evoStats.py` — monthly evolution of women biographies from `bios` → `Viquiprojecte:Viquidones/Evolució`. Charts are yearly (weekly for the last year); the monthly detail is in the table.
 - `afegeixAutoritat.py` — adds `{{Autoritat}}` template to the pages listed in a file.
 - Every run inserts a row into `run` (`name` = `bios`/`auth`), used for dating outputs.
 
 Helper functions (`printToWiki`, `formatWikidata`, `formatCawiki`, config/connection boilerplate) are copy-pasted across scripts rather than shared; change each copy when modifying them.
+
+Charts: the Graph extension (`{{Graph:Chart}}`) is disabled on Wikimedia. Scripts use inline `{{#invoke:Chart|...}}` (cawiki `Mòdul:Chart`, bar/pie only). The Chart extension (`{{#chart:...}}`) was discarded on purpose: its data must live in Commons.
 
 `queries/*.sql` are ad-hoc analysis queries against the same schema. `conf/autoritats.tsv` source: https://ca.wikipedia.org/wiki/M%C3%B2dul:Authority_control

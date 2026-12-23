@@ -120,6 +120,25 @@ def printDfoWiki(df, site, summary, targetpage):
     return True
 
 
+def barChart(labels, values, groupname, suffix=""):
+    """Bar chart with Mòdul:Chart (Graph extension is disabled in Wikimedia)"""
+
+    if not any(values):
+        return ""
+
+    return (
+        "{{#invoke:Chart|bar chart|height=250|width=900|colors=purple|group names="
+        + groupname
+        + "|units suffix="
+        + suffix
+        + "|group 1="
+        + ":".join(str(value) for value in values)
+        + "|x legends="
+        + ":".join(f"<small>{label}</small>" if label else "" for label in labels)
+        + "}}\n"
+    )
+
+
 def prepareListToTable(myList):
     finalList = []
 
@@ -195,6 +214,10 @@ merged["perctotal"] = merged["cumsumw"] / merged["cumsum"]
 
 # print(merged.to_records(index=False))
 
+if merged.empty:
+    print("NO BIOGRAPHIES WITH DATE AND GENDER: nothing published")
+    exit(1)
+
 # Snapshot for last year in weeks
 current_month = datetime.now().strftime("%m")
 current_year = int(datetime.now().strftime("%Y"))
@@ -244,84 +267,58 @@ tablecolumns = [
     "any",
     "mes",
     "nombre",
-    "acumulat",
     "nombre - dones",
+    "acumulat",
     "acumulat - dones",
     "perc",
     "perc acumulat",
 ]
 wtablecolumns = ["any", "mes", "setmana", "nombre", "nombre - dones", "perc"]
 
-timeperiods = []
-wtimeperiods = []
-
-numa = []
-acca = []
-numwa = []
-accwa = []
-perca = []
-percwa = []
-wnumwa = []
-
 table = table + "! " + " !! ".join(tablecolumns) + "\n"
 for row in merged.to_records(index=False):
     prow = row.tolist()
     table = table + "|-\n| " + " || ".join(prepareListToTable(prow)) + "\n"
-    timeperiods.append(str(prow[0]) + "-" + str(prow[1]))
-    numwa.append(str(prow[4]))
-    accwa.append(str(prow[5]))
-    percwa.append(str(prow[7]))
 
 wtable = wtable + "! " + " !! ".join(wtablecolumns) + "\n"
 for row in wlast.to_records(index=False):
     prow = row.tolist()
     wtable = wtable + "|-\n| " + " || ".join(prepareListToTable(prow)) + "\n"
-    wtimeperiods.append(str(prow[0]) + "-" + str(prow[1]) + "-" + str(prow[2]))
-    wnumwa.append(str(prow[4]))
 
 table = table + "|}\n"
 wtable = wtable + "|}\n"
 
+# Yearly charts: Mòdul:Chart only draws bars, and there are too many months for them
+yearly = merged.groupby("year").agg(
+    numw=("numw", "sum"), cumsumw=("cumsumw", "last"), perctotal=("perctotal", "last")
+)
+years = [int(year) for year in yearly.index]
+
+# Whole weeks, starting on Monday, including those without biographies
+weekly = (
+    women.dropna(subset=["cdate"])
+    .set_index("cdate")["article"]
+    .resample("W-MON", label="left", closed="left")
+    .count()
+)
+weekly = weekly[weekly.index >= span_year + "-01"]
+# One label every 4 weeks, otherwise they overlap
+weeklabels = [
+    date.strftime("%d/%m") if i % 4 == 0 else "" for i, date in enumerate(weekly.index)
+]
+
 text = text + "\n== Biografies de dones totals ==\n"
-text = (
-    text
-    + "{{Graph:Chart|width=600|height=200|type=line|colors=purple|xAxisAngle = -40|x="
-    + ",".join(timeperiods)
-    + "|y="
-    + ",".join(accwa)
-    + "}}\n"
-)
+text = text + barChart(years, yearly["cumsumw"].tolist(), "Biografies de dones")
 
-text = text + "\n== Biografies de dones per mes ==\n"
-text = (
-    text
-    + "{{Graph:Chart|width=600|height=200|type=line|colors=purple|xAxisAngle = -40|x="
-    + ",".join(timeperiods)
-    + "|y="
-    + ",".join(numwa)
-    + "}}\n"
-)
+text = text + "\n== Biografies de dones per any ==\n"
+text = text + barChart(years, yearly["numw"].tolist(), "Biografies noves de dones")
 
-text = text + "\n== Percentatge per mes ==\n"
-text = (
-    text
-    + "{{Graph:Chart|width=600|height=200|type=line|colors=purple|xAxisAngle = -40|x="
-    + ",".join(timeperiods)
-    + "|y="
-    + ",".join(percwa)
-    + "}}\n"
-)
+text = text + "\n== Percentatge acumulat per any ==\n"
+percs = (yearly["perctotal"] * 100).round(2).tolist()
+text = text + barChart(years, percs, "Dones", "%")
 
 text = text + "\n== Biografies de dones per setmana el darrer any ==\n"
-text = (
-    text
-    + "{{Graph:Chart|width=600|height=200|type=line|colors=purple|xAxisAngle = -40|x="
-    + ",".join(wtimeperiods)
-    + "|y="
-    + ",".join(wnumwa)
-    + "}}\n"
-)
-
+text = text + barChart(weeklabels, weekly.tolist(), "Biografies noves de dones")
 
 text = text + "\n\n== Taula historial ==\n" + table
 text = text + "\n\n== Taula historial per setmana el darrer any==\n" + wtable
