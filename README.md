@@ -155,8 +155,9 @@ Configuració, mitjançant variables d'entorn:
 
        # Dump de Wikidata + autoritats: setmanal, dijous a les 02:00
        0 2 * * 4  $REPO/downloadDump.sh >> /var/log/wikidata-pylisting/dump.log 2>&1
-       # Llistes de biografies i ús de les plantilles, que fan servir els taulers: setmanal, dimecres
-       0 3 * * 3  cd $REPO && flock -n /tmp/llistaBios.lock uv run python -u llistaBios.py --config ../allbios.json >> /var/log/wikidata-pylisting/bios.log 2>&1
+       # Llistes de biografies: diari
+       0 3 * * *  cd $REPO && flock -n /tmp/llistaBios.lock uv run python -u llistaBios.py --config ../allbios.json >> /var/log/wikidata-pylisting/bios.log 2>&1
+       # Ús de les plantilles, que fan servir els taulers: setmanal, dimecres
        30 5 * * 3 cd $REPO && uv run python whatLinksHere.py --config ../allbios.json --title Plantilla:Autoritat >> /var/log/wikidata-pylisting/whatlinks.log 2>&1
        40 5 * * 3 cd $REPO && uv run python whatLinksHere.py --config ../allbios.json --title Plantilla:Falta_verificar_admissibilitat >> /var/log/wikidata-pylisting/whatlinks.log 2>&1
        50 5 * * 3 cd $REPO && uv run python whatLinksHere.py --config ../allbios.json --title Plantilla:Falten_referències >> /var/log/wikidata-pylisting/whatlinks.log 2>&1
