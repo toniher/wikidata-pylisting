@@ -56,9 +56,14 @@ Normalment no s'executa a mà: `downloadDump.sh` descarrega el dump i l'executa,
 
 ## WhatLinks
 
-Recupera pàgines amb plantilla autoritat:
+Recupera les pàgines que inclouen una plantilla. Cal una execució per a cadascuna de les tres que fa servir `autStats.py`; si en falta alguna, el seu recompte surt a 0:
 
-      python whatLinksHere.py --config ../allbios.json --title  Plantilla:Autoritat
+      uv run python whatLinksHere.py --config ../allbios.json --title Plantilla:Autoritat
+      uv run python whatLinksHere.py --config ../allbios.json --title Plantilla:Falta_verificar_admissibilitat
+      uv run python whatLinksHere.py --config ../allbios.json --title Plantilla:Falten_referències
+
+Escriviu els noms amb `_` i no amb espais: `autStats.py` busca exactament aquest text.
+
 
 
 ## Addició de plantilla Autoritat
@@ -133,6 +138,8 @@ Configuració, mitjançant variables d'entorn:
 
        uv run python -u llistaBios.py --config ../allbios.json                            # bios, wikidata, gender
        uv run python whatLinksHere.py --config ../allbios.json --title Plantilla:Autoritat  # whatlinks
+       uv run python whatLinksHere.py --config ../allbios.json --title Plantilla:Falta_verificar_admissibilitat
+       uv run python whatLinksHere.py --config ../allbios.json --title Plantilla:Falten_referències
        ./downloadDump.sh                                                                  # authorities, authtypes + taulers
 
    Les primeres execucions són llargues. Feu-les dins de `tmux`/`screen` o amb `nohup`:
@@ -148,9 +155,11 @@ Configuració, mitjançant variables d'entorn:
 
        # Dump de Wikidata + autoritats: setmanal, dijous a les 02:00
        0 2 * * 4  $REPO/downloadDump.sh >> /var/log/wikidata-pylisting/dump.log 2>&1
-       # Llistes de biografies i ús de la plantilla, que fan servir els taulers: setmanal, dimecres
+       # Llistes de biografies i ús de les plantilles, que fan servir els taulers: setmanal, dimecres
        0 3 * * 3  cd $REPO && flock -n /tmp/llistaBios.lock uv run python -u llistaBios.py --config ../allbios.json >> /var/log/wikidata-pylisting/bios.log 2>&1
        30 5 * * 3 cd $REPO && uv run python whatLinksHere.py --config ../allbios.json --title Plantilla:Autoritat >> /var/log/wikidata-pylisting/whatlinks.log 2>&1
+       40 5 * * 3 cd $REPO && uv run python whatLinksHere.py --config ../allbios.json --title Plantilla:Falta_verificar_admissibilitat >> /var/log/wikidata-pylisting/whatlinks.log 2>&1
+       50 5 * * 3 cd $REPO && uv run python whatLinksHere.py --config ../allbios.json --title Plantilla:Falten_referències >> /var/log/wikidata-pylisting/whatlinks.log 2>&1
        # Evolució de biografies de dones: mensual
        0 6 1 * *  cd $REPO && uv run python evoStats.py --config ../allbios.json >> /var/log/wikidata-pylisting/evo.log 2>&1
 
