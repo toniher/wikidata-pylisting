@@ -412,10 +412,11 @@ def printCountGenere(toprint, mwclient, checkpage, bios_count, wikilang="ca"):
     )
     text = text + "\n----\n"
 
-    slices = "".join(
-        f"({count}:{genere})"
-        for genere, count in zip(list_generes, toprint["count"].tolist())
-    )
+    # Mòdul:Chart fails with more than 26 slices, and small ones cannot be seen anyway
+    pie = list(zip(list_generes, toprint["count"].tolist()))
+    others = sum(count for _, count in pie[5:])
+    pie = pie[:5] + ([("altres", others)] if others else [])
+    slices = "".join(f"({count}:{genere})" for genere, count in pie)
     if slices:
         # Mòdul:Chart, since Graph extension is disabled in Wikimedia
         text = text + "{{#invoke:Chart|pie chart|radius=100|slices=" + slices + "}}"
